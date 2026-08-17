@@ -1,0 +1,117 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Grasshopper plugin with MEP components (pipes, ducts, fittings) for Rhino.Inside.Revit.
+    Structured after the RevitRebar project: net8.0-windows (Revit 2025/2026 run on .NET 8),
+    Revit API + Grasshopper come from NuGet, RhinoInside.Revit.* assemblies are resolved
+    from a local lib\ folder or from the installed Rhino.Inside.Revit plugin.
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>RevitMEPFitting</AssemblyName>
+    <RootNamespace>RevitMEPFitting</RootNamespace>
+
+    <!-- We keep our own hand-maintained AssemblyInfo.cs (company/description/version/etc.),
+         so disable the SDK's auto-generated one to avoid duplicate-attribute errors. -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+
+    <!-- Revit year this build targets. Change to 2025/2027/etc. to retarget. -->
+    <RevitVersion>2026</RevitVersion>
+
+    <TargetExt>.dll</TargetExt>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Official Autodesk Revit API reference packages (no local Revit install required to build).
+         RevitAPIUI is needed because RhinoInside.Revit.GH parameter types (e.g. Parameters.Level)
+         expose Autodesk.Revit.UI.Selection.ISelectionFilter in their public surface. -->
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPI" Version="$(RevitVersion).*" />
+    <PackageReference Include="Nice3point.Revit.Api.RevitAPIUI" Version="$(RevitVersion).*" />
+
+    <!-- Official McNeel package: pulls in RhinoCommon + GH_IO transitively.
+         IMPORTANT: this version must be <= the Rhino 8 SR actually installed alongside
+         Rhino.Inside.Revit. Grasshopper refuses to load a .gha built against a NEWER
+         Grasshopper SDK ("was build against a newer minor version of the Grasshopper SDK"
+         breakpoint dialog). A floating "8.*" resolved to 8.34 while the installed Rhino
+         was 8.33 - hence the pin. Bump it when you update Rhino. -->
+    <PackageReference Include="Grasshopper" Version="8.32.26160.13001" />
+  </ItemGroup>
+
+  <!--
+    RhinoInside.Revit / RhinoInside.Revit.GH / RhinoInside.Revit.External are NOT published
+    on NuGet - they ship only inside the Rhino.Inside.Revit installer. We resolve them in
+    two steps, first match wins:
+
+      1) A local "lib\RhinoInside.Revit\" folder next to this .csproj (portable/CI builds,
+         see lib\RhinoInside.Revit\README.txt).
+      2) The real Rhino.Inside.Revit install location for $(RevitVersion) on THIS machine.
+         New RiR builds keep one build per Rhino major version in R8\ / R9\ subfolders,
+         older ones kept the files flat. Both ProgramData and AppData are probed.
+
+    NOTE on file names: in the new R8/R9 layout the Grasshopper assembly ships as
+    RhinoInside.Revit.GH.gha (a normal .NET assembly, just renamed), in older installs
+    it is RhinoInside.Revit.GH.dll. Both are handled below.
+  -->
+  <PropertyGroup>
+    <RhinoInsideRevitLocalDir>$(MSBuildProjectDirectory)\lib\RhinoInside.Revit\</RhinoInsideRevitLocalDir>
+    <RhinoInsideRevitSystemDir>$(ProgramData)\Autodesk\Revit\Addins\$(RevitVersion)\RhinoInside.Revit\</RhinoInsideRevitSystemDir>
+    <RhinoInsideRevitAppDataDir>$(AppData)\Autodesk\Revit\Addins\$(RevitVersion)\RhinoInside.Revit\</RhinoInsideRevitAppDataDir>
+
+    <RhinoInsideRevitDir Condition="'$(RhinoInsideRevitDir)' == '' And Exists('$(RhinoInsideRevitLocalDir)RhinoInside.Revit.dll')">$(RhinoInsideRevitLocalDir)</RhinoInsideRevitDir>
+    <RhinoInsideRevitDir Condition="'$(RhinoInsideRevitDir)' == '' And Exists('$(RhinoInsideRevitSystemDir)R8\RhinoInside.Revit.dll')">$(RhinoInsideRevitSystemDir)R8\</RhinoInsideRevitDir>
+    <RhinoInsideRevitDir Condition="'$(RhinoInsideRevitDir)' == '' And Exists('$(RhinoInsideRevitSystemDir)RhinoInside.Revit.dll')">$(RhinoInsideRevitSystemDir)</RhinoInsideRevitDir>
+    <RhinoInsideRevitDir Condition="'$(RhinoInsideRevitDir)' == '' And Exists('$(RhinoInsideRevitAppDataDir)R8\RhinoInside.Revit.dll')">$(RhinoInsideRevitAppDataDir)R8\</RhinoInsideRevitDir>
+    <RhinoInsideRevitDir Condition="'$(RhinoInsideRevitDir)' == '' And Exists('$(RhinoInsideRevitAppDataDir)RhinoInside.Revit.dll')">$(RhinoInsideRevitAppDataDir)</RhinoInsideRevitDir>
+    <!-- Fallback so the HintPath below still points somewhere readable. -->
+    <RhinoInsideRevitDir Condition="'$(RhinoInsideRevitDir)' == ''">$(RhinoInsideRevitLocalDir)</RhinoInsideRevitDir>
+
+    <!-- The GH assembly: .dll in old installs / local lib, .gha in the new R8/R9 layout. -->
+    <RhinoInsideRevitGHPath Condition="'$(RhinoInsideRevitGHPath)' == '' And Exists('$(RhinoInsideRevitDir)RhinoInside.Revit.GH.dll')">$(RhinoInsideRevitDir)RhinoInside.Revit.GH.dll</RhinoInsideRevitGHPath>
+    <RhinoInsideRevitGHPath Condition="'$(RhinoInsideRevitGHPath)' == '' And Exists('$(RhinoInsideRevitDir)RhinoInside.Revit.GH.gha')">$(RhinoInsideRevitDir)RhinoInside.Revit.GH.gha</RhinoInsideRevitGHPath>
+    <RhinoInsideRevitGHPath Condition="'$(RhinoInsideRevitGHPath)' == ''">$(RhinoInsideRevitDir)RhinoInside.Revit.GH.dll</RhinoInsideRevitGHPath>
+  </PropertyGroup>
+
+  <Target Name="WarnIfRhinoInsideRevitMissing" BeforeTargets="ResolveAssemblyReferences">
+    <Warning Condition="!Exists('$(RhinoInsideRevitDir)RhinoInside.Revit.dll')"
+             Text="RhinoInside.Revit.dll not found in '$(RhinoInsideRevitDir)'. Copy RhinoInside.Revit.dll, RhinoInside.Revit.External.dll and RhinoInside.Revit.GH.gha (or .GH.dll) into lib\RhinoInside.Revit\ (see lib\RhinoInside.Revit\README.txt), or build on a machine with Rhino.Inside.Revit $(RevitVersion) installed (new installs keep them in the R8\ subfolder, which is probed automatically)." />
+  </Target>
+
+  <ItemGroup>
+    <Reference Include="RhinoInside.Revit">
+      <HintPath>$(RhinoInsideRevitDir)RhinoInside.Revit.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="RhinoInside.Revit.GH">
+      <HintPath>$(RhinoInsideRevitGHPath)</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="RhinoInside.Revit.External">
+      <HintPath>$(RhinoInsideRevitDir)RhinoInside.Revit.External.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- lib\ only contains RiR binaries + README; keep it out of all item globs. -->
+    <Compile Remove="lib\**" />
+    <EmbeddedResource Remove="lib\**" />
+    <None Remove="lib\**" />
+    <None Include="lib\**" />
+    <!-- loader\ is a separate project (RevitMEPFittingLoader.gha) - keep it out of this build. -->
+    <Compile Remove="loader\**" />
+    <EmbeddedResource Remove="loader\**" />
+    <None Remove="loader\**" />
+  </ItemGroup>
+
+  <!-- Grasshopper only loads plugins with a .gha extension - copy/rename after build. -->
+  <Target Name="RenameOutputToGha" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetDir)$(TargetName).dll" DestinationFiles="$(TargetDir)$(TargetName).gha" />
+  </Target>
+
+</Project>

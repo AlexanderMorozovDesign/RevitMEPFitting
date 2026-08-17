@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+
+# IDE / user state
+.vs/
+*.user
+*.suo
+
+# Local copies of Rhino.Inside.Revit assemblies (machine-specific, see lib/RhinoInside.Revit/README.txt)
+lib/RhinoInside.Revit/*.dll
+lib/RhinoInside.Revit/*.gha
+
+# Stray build artifacts in the project root
+*.pdb
